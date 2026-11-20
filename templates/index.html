@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google-client-id" content="{{ google_client_id }}">
+  <title>PillGuard AI - Health Assistant</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    /* Layout-critical rules live here so the app stays usable even if the CDN stylesheet is slow. */
+    *, *::before, *::after { box-sizing: border-box; }
+    :root { --blue-700:#1d4ed8; --blue-600:#2563eb; --blue-200:#bfdbfe; --blue-50:#eff6ff; }
+    body { font-size: 19px; background:#fff; color:#1e293b; margin:0; padding-bottom:96px; }
+    .hidden { display:none !important; }
+    .page { display:block; animation: fadeIn .25s ease; }
+    @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+    :focus-visible { outline:4px solid #f59e0b; outline-offset:2px; }
+    .skip-link { position:absolute; left:-999px; top:0; background:#1d4ed8; color:#fff; padding:12px 16px; z-index:3000; }
+    .skip-link:focus { left:8px; top:8px; }
+
+    .taskbar { position:fixed; bottom:0; left:0; right:0; display:flex; justify-content:space-around; z-index:50;
+               background:#fff; border-top:2px solid #3b82f6; padding:8px 0; box-shadow:0 -5px 15px rgba(59,130,246,.1); }
+    .taskbar button { background:none; border:0; font:inherit; font-size:13px; font-weight:700; color:#64748b; padding:8px 24px; cursor:pointer; }
+    .taskbar button[aria-current] { color:#2563eb; }
+
+    .modal { position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center; padding:16px;
+             background:rgba(30,58,138,.45); }
+    .modal-card { background:#fff; border-radius:28px; width:100%; max-width:56rem; max-height:92vh; overflow-y:auto; padding:24px; border:4px solid #60a5fa; }
+    .modal-card.memo { max-width:42rem; border-color:#10b981; }
+
+    .card { background:#f0f7ff; border:2px solid #bfdbfe; border-radius:28px; padding:24px; }
+    .senior-card { cursor:pointer; transition:.15s; text-align:left; width:100%; font:inherit; }
+    .senior-card:active { transform:scale(.97); }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:56px; padding:12px 20px; border-radius:18px;
+           font:inherit; font-weight:800; cursor:pointer; border:2px solid #2563eb; background:#fff; color:#2563eb; text-transform:uppercase; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .btn-primary { background:#2563eb; color:#fff; }
+    .btn-green { background:#059669; border-color:#059669; color:#fff; }
+    .btn-red { background:#dc2626; border-color:#dc2626; color:#fff; }
+    input[type="text"], input[type="time"], select, textarea { background:#fff; border:2px solid #93c5fd; color:#1e3a8a; border-radius:14px; padding:10px 12px; font:inherit; width:100%; box-sizing:border-box; }
+    textarea { min-height:3.2rem; }
+    label.field { display:block; font-weight:700; font-size:14px; color:#334155; }
+    label.field > input, label.field > textarea, label.field > select { margin-top:4px; font-weight:600; }
+
+    .status { min-height:1.5rem; font-weight:700; font-size:15px; margin-top:12px; text-align:center; }
+    .status[data-kind="error"] { color:#b91c1c; } .status[data-kind="ok"] { color:#047857; } .status[data-kind="info"] { color:#1d4ed8; }
+
+    .vrow { border:2px solid #bfdbfe; border-radius:20px; padding:14px; margin-bottom:14px; background:#fff; }
+    .vrow[data-review="true"] { border-color:#f59e0b; background:#fffbeb; }
+    .vrow[data-invalid="true"] { border-color:#dc2626; }
+    .vrow .flag { color:#b45309; font-size:14px; font-weight:700; margin:6px 0 0; }
+    .slotbox { display:inline-flex; align-items:center; gap:8px; min-height:48px; padding:6px 12px; margin:4px 8px 4px 0; border:2px solid #93c5fd; border-radius:14px; font-weight:700; cursor:pointer; }
+    .slotbox input { width:26px; height:26px; accent-color:#2563eb; }
+
+    .slot-group { border:2px solid #bfdbfe; border-radius:22px; margin-bottom:16px; overflow:hidden; }
+    .slot-group > h3 { margin:0; background:#dbeafe; color:#1e3a8a; padding:12px 16px; font-size:18px; font-weight:900; }
+    .dose-row { display:flex; gap:14px; align-items:flex-start; padding:14px 16px; border-top:1px solid #e2e8f0; cursor:pointer; }
+    .dose-row input { width:32px; height:32px; accent-color:#059669; flex:none; margin-top:2px; }
+    .dose-row.done span.text { text-decoration:line-through; opacity:.55; }
+
+    .result { border-radius:22px; padding:20px; border:3px solid; margin-top:16px; }
+    .result[data-tone="good"]   { background:#ecfdf5; border-color:#10b981; color:#064e3b; }
+    .result[data-tone="warn"]   { background:#fffbeb; border-color:#f59e0b; color:#78350f; }
+    .result[data-tone="bad"]    { background:#fef2f2; border-color:#dc2626; color:#7f1d1d; }
+    .result[data-tone="info"]   { background:#eff6ff; border-color:#3b82f6; color:#1e3a8a; }
+    .result[data-tone="muted"]  { background:#f1f5f9; border-color:#94a3b8; color:#334155; }
+    .result h4 { margin:0 0 8px; font-size:22px; font-weight:900; }
+    .result p { margin:6px 0; }
+    .result small { display:block; margin-top:10px; opacity:.85; }
+
+    #chat-window { height:46vh; overflow-y:auto; scroll-behavior:smooth; border:2px solid #dbeafe; border-radius:28px; padding:16px; background:#f8fbff; }
+    .bubble { max-width:85%; padding:12px 16px; border-radius:20px; margin:8px 0; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid #bfdbfe; background:#fff; color:#1e3a8a; }
+    .bubble.user { margin-left:auto; background:#dbeafe; }
+    .bubble.error { background:#fef2f2; border-color:#fca5a5; color:#7f1d1d; }
+    .bubble.typing { font-style:italic; color:#64748b; }
+    .bubble button { margin-top:6px; background:none; border:0; color:#2563eb; font:inherit; font-weight:700; cursor:pointer; padding:4px 0; }
+
+    #toast { position:fixed; left:50%; transform:translateX(-50%); bottom:110px; z-index:4000; max-width:90vw; padding:14px 20px; border-radius:16px;
+             background:#1e293b; color:#fff; font-weight:700; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,.3); }
+    video.preview { width:100%; height:100%; object-fit:cover; }
+    .camera-box { position:relative; width:100%; height:16rem; background:#f1f5f9; border:4px dashed #93c5fd; border-radius:22px; overflow:hidden;
+                  display:flex; align-items:center; justify-content:center; margin-bottom:16px; text-align:center; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .grid3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+    .stack > * + * { margin-top:16px; }
+    .page-wrap { max-width:56rem; margin:0 auto; padding:0 16px; }
+    .back { background:none; border:0; font:inherit; font-weight:800; color:#2563eb; cursor:pointer; padding:8px 0; margin-bottom:8px; }
+    .notice { font-size:14px; color:#475569; }
+    @media (max-width:520px) { .grid2 { grid-template-columns:1fr; } body { font-size:18px; } }
+  </style>
+</head>
+<body class="min-h-screen font-sans">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="toast" class="hidden" role="status" aria-live="polite"></div>
+
+  <!-- ================= WELCOME ================= -->
+  <section id="page-1" class="page" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px">
+    <div style="font-size:96px" aria-hidden="true">🛡️</div>
+    <h1 style="font-size:44px;font-weight:900;color:#1d4ed8;margin:8px 0;letter-spacing:.05em">PILLGUARD AI</h1>
+    <p style="font-size:21px;color:#2563eb;max-width:24rem;margin:0 0 32px">Welcome! I help you take your medicines safely every day.</p>
+    <button class="btn btn-primary" style="font-size:24px;min-height:72px;padding:12px 48px;border-radius:999px" data-nav="page-2">Get started</button>
+    <p class="notice" style="max-width:26rem;margin-top:28px">PillGuard AI organizes the information on your prescription. It does not give medical advice. Ask your doctor or pharmacist when you are unsure.</p>
+  </section>
+
+  <div id="app" class="hidden">
+    <header style="background:#2563eb;color:#fff;padding:14px 24px;margin-bottom:24px">
+      <div class="page-wrap" style="display:flex;align-items:center;gap:12px;padding:0">
+        <span style="font-size:34px" aria-hidden="true">🛡️</span>
+        <strong style="font-size:24px;letter-spacing:.04em">PILLGUARD AI</strong>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+
+      <!-- ================= HOME ================= -->
+      <section id="page-2" class="page page-wrap hidden stack">
+        <h2 style="font-size:30px;font-weight:800;color:#1e3a8a;margin:0">What would you like to do?</h2>
+        <button class="card senior-card" data-nav="page-2-1">
+          <span style="font-size:48px" aria-hidden="true">📋</span>
+          <strong style="display:block;font-size:24px;color:#1d4ed8;text-transform:uppercase">Add prescription</strong>
+          <span class="notice">Take a photo of your prescription and check what was read</span>
+        </button>
+        <button class="card senior-card" style="background:#f0fdf4;border-color:#bbf7d0" data-nav="page-2-2">
+          <span style="font-size:48px" aria-hidden="true">📅</span>
+          <strong style="display:block;font-size:24px;color:#047857;text-transform:uppercase">Today's schedule</strong>
+          <span class="notice">See which medicines to take now and tick them off</span>
+        </button>
+        <button class="card senior-card" style="background:#fffbeb;border-color:#fde68a" data-nav="page-4">
+          <span style="font-size:48px" aria-hidden="true">🔎</span>
+          <strong style="display:block;font-size:24px;color:#b45309;text-transform:uppercase">Check a package</strong>
+          <span class="notice">Photograph the label of a medicine box to see whether it is on your schedule</span>
+        </button>
+      </section>
+
+      <!-- ================= SCAN PRESCRIPTION ================= -->
+      <section id="page-2-1" class="page page-wrap hidden">
+        <button class="back" data-nav="page-2">← Back to home</button>
+        <div class="card" style="background:#fff">
+          <h2 style="margin:0 0 16px;font-size:22px;color:#1d4ed8;text-transform:uppercase">📷 Scan your prescription</h2>
+          <div class="camera-box">
+            <video id="rx-video" class="preview hidden" playsinline muted></video>
+            <div id="rx-placeholder" style="padding:16px"><div style="font-size:40px" aria-hidden="true">📷</div>
+              <strong class="notice">Turn on the camera, or upload a photo</strong></div>
+          </div>
+          <input type="file" id="rx-file" accept="image/*" class="hidden">
+          <div class="grid2" style="margin-bottom:16px">
+            <button class="btn" id="rx-cam-toggle" data-action="camera-toggle" data-target="rx">Turn on camera</button>
+            <label for="rx-file" class="btn" tabindex="0" id="rx-upload-label">Upload image</label>
+          </div>
+          <button class="btn btn-red hidden" id="rx-snap" data-action="snap" data-target="rx" style="width:100%;margin-bottom:16px">Take photo now</button>
+          <button class="btn" id="review-scan" data-action="review-scan" style="width:100%" disabled>Review last scan</button>
+          <p id="scan-status" class="status" role="status" aria-live="polite"></p>
+          <p class="notice">Tip: lay the paper flat, use good light and keep the whole page in the picture. Handwriting can be misread, so you will always be asked to check every line.</p>
+        </div>
+      </section>
+
+      <!-- ================= SCHEDULE ================= -->
+      <section id="page-2-2" class="page page-wrap hidden stack">
+        <button class="back" data-nav="page-2">← Back</button>
+        <div class="card" style="background:#fff">
+          <h2 style="margin:0;font-size:22px;color:#1e3a8a;text-transform:uppercase">📅 Today's schedule</h2>
+          <p id="today-date" class="notice" style="margin:4px 0 0"></p>
+          <p id="progress" style="font-weight:800;color:#047857;margin:8px 0 0" aria-live="polite"></p>
+
+          <div id="schedule-empty" class="hidden" style="text-align:center;padding:24px 0">
+            <p>Your schedule is empty.</p>
+            <button class="btn btn-primary" data-nav="page-2-1">Add a prescription</button>
+          </div>
+
+          <div id="schedule-body" class="hidden">
+            <div id="schedule-list" style="margin-top:16px"></div>
+            <div class="grid3">
+              <button class="btn" data-action="edit-schedule">Edit schedule</button>
+              <button class="btn" data-action="clear-schedule" style="color:#b91c1c;border-color:#b91c1c">Clear all</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="calendar-card">
+          <h3 style="margin:0 0 8px;font-size:20px;color:#1e3a8a">🔔 Reminders in Google Calendar</h3>
+          <div class="grid2" style="margin-bottom:12px">
+            <label class="field">Morning <input type="time" id="cal-time-morning"></label>
+            <label class="field">Noon <input type="time" id="cal-time-noon"></label>
+            <label class="field">Afternoon <input type="time" id="cal-time-afternoon"></label>
+            <label class="field">Evening <input type="time" id="cal-time-evening"></label>
+          </div>
+          <label class="field" style="margin-bottom:12px">Repeat for
+            <select id="cal-days">
+              <option value="1">Today only</option>
+              <option value="7" selected>7 days</option>
+              <option value="14">14 days</option>
+              <option value="30">30 days</option>
+              <option value="90">90 days</option>
+            </select>
+          </label>
+          <div class="grid2">
+            <button class="btn btn-primary" data-action="calendar-add">Add to Google Calendar</button>
+            <button class="btn btn-green" data-action="calendar-open">Open Google Calendar</button>
+          </div>
+          <p id="calendar-status" class="status" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="card" id="ddi-card" style="background:#fff7ed;border-color:#fed7aa">
+          <h3 style="margin:0 0 8px;font-size:20px;color:#9a3412">⚠️ Is a new medicine safe with mine?</h3>
+          <p class="notice" style="margin-top:0">Type the name of a new medicine. The AI compares it with the medicines on your schedule. This is a first screening only.</p>
+          <label class="field">New medicine
+            <input type="text" id="ddi-input" maxlength="120" placeholder="e.g. Ibuprofen 400mg" autocomplete="off">
+          </label>
+          <button class="btn btn-primary" id="ddi-button" data-action="ddi-check" style="width:100%;margin-top:12px">Check interaction</button>
+          <div id="ddi-result" class="result hidden" role="status" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- ================= ASSISTANT ================= -->
+      <section id="page-3" class="page page-wrap hidden stack">
+        <h2 style="margin:0;font-size:24px;color:#1d4ed8;text-transform:uppercase">🎙️ Your AI assistant</h2>
+        <label class="field">Voice and answer language
+          <select id="voice-options">
+            <option value="en-US-AriaNeural">Aria (English)</option>
+            <option value="en-US-GuyNeural">Guy (English)</option>
+            <option value="vi-VN-HoaiMyNeural">Hoài My (Tiếng Việt)</option>
+            <option value="vi-VN-NamMinhNeural">Nam Minh (Tiếng Việt)</option>
+          </select>
+        </label>
+        <div id="chat-window" aria-live="polite">
+          <div id="message-list">
+            <div class="bubble">Hello! I am your PillGuard assistant. Ask me about your medicines. I cannot diagnose or change your treatment: please ask your doctor or pharmacist for that.</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <input type="text" id="message-input" maxlength="1000" placeholder="Ask me something..." autocomplete="off" aria-label="Your message">
+          <button class="btn" id="chat-mic" data-action="chat-mic" aria-label="Record a voice message" style="min-width:64px">🎙️</button>
+          <button class="btn btn-primary" id="chat-send" data-action="chat-send">Send</button>
+        </div>
+        <p id="chat-status" class="status" role="status" aria-live="polite"></p>
+        <div class="grid2">
+          <button class="btn btn-green" data-action="memo-create">📋 Save health log</button>
+          <label for="memo-file" class="btn" tabindex="0">📂 Load saved log</label>
+          <input type="file" id="memo-file" accept=".txt,text/plain" class="hidden">
+        </div>
+      </section>
+
+      <!-- ================= CHECK A PACKAGE ================= -->
+      <section id="page-4" class="page page-wrap hidden">
+        <button class="back" data-nav="page-2">← Back to home</button>
+        <div class="card" style="background:#fff">
+          <h2 style="margin:0 0 8px;font-size:22px;color:#b45309;text-transform:uppercase">🔎 Check a medicine package</h2>
+          <p class="notice" style="margin-top:0">Photograph the printed label of a box or blister pack. PillGuard AI reads the text and compares it with your schedule. It does <strong>not</strong> recognize loose pills by shape or colour.</p>
+          <div class="camera-box">
+            <video id="pill-video" class="preview hidden" playsinline muted></video>
+            <div id="pill-placeholder" style="padding:16px"><div style="font-size:40px" aria-hidden="true">💊</div>
+              <strong class="notice">Turn on the camera, or upload a photo of the label</strong></div>
+          </div>
+          <input type="file" id="pill-file" accept="image/*" class="hidden">
+          <div class="grid2" style="margin-bottom:16px">
+            <button class="btn" id="pill-cam-toggle" data-action="camera-toggle" data-target="pill">Turn on camera</button>
+            <label for="pill-file" class="btn" tabindex="0">Upload image</label>
+          </div>
+          <button class="btn btn-red hidden" id="pill-snap" data-action="snap" data-target="pill" style="width:100%">Take photo now</button>
+          <p id="pill-status" class="status" role="status" aria-live="polite"></p>
+          <div id="pill-result" class="result hidden" role="status" aria-live="polite"></div>
+        </div>
+      </section>
+    </main>
+
+    <nav id="taskbar" class="taskbar" aria-label="Main navigation">
+      <button id="nav-home" data-nav="page-2" aria-current="page">HOME</button>
+      <button id="nav-chat" data-nav="page-3">AI ASSISTANT</button>
+    </nav>
+  </div>
+
+  <!-- ================= VERIFY MODAL ================= -->
+  <div id="verify-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="verify-title">
+    <div class="modal-card">
+      <h2 id="verify-title" style="margin:0 0 8px;font-size:26px;color:#1d4ed8;text-transform:uppercase">👁️ Please check each medicine</h2>
+      <p id="verify-banner" class="notice" style="background:#fffbeb;border:2px solid #fcd34d;border-radius:14px;padding:12px;margin:0 0 16px">
+        The AI can misread handwriting. Compare every line with your paper prescription. Rows with an orange border need your attention. Nothing is saved until you press Confirm.
+      </p>
+      <div id="verify-rows"></div>
+      <button class="btn" data-action="verify-add-row" style="margin-bottom:16px">+ Add a medicine</button>
+      <label id="verify-keep-wrap" class="hidden" style="display:flex;gap:10px;align-items:center;margin-bottom:12px;font-weight:700">
+        <input type="checkbox" id="verify-keep" checked style="width:26px;height:26px"> Keep the medicines already on my schedule
+      </label>
+      <p id="verify-error" class="status" role="alert" data-kind="error"></p>
+      <div class="grid2">
+        <button class="btn" data-action="verify-cancel">Cancel</button>
+        <button class="btn btn-primary" data-action="verify-confirm">Confirm &amp; save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MEMO MODAL ================= -->
+  <div id="memo-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="memo-title">
+    <div class="modal-card memo stack">
+      <h2 id="memo-title" style="margin:0;font-size:24px;color:#047857">📋 Health log (Nhật ký sức khỏe)</h2>
+      <div class="grid2">
+        <label class="field">📅 Date <input type="text" id="memo-date"></label>
+        <label class="field">🚨 Severity <input type="text" id="memo-severity"></label>
+      </div>
+      <label class="field">🎯 Main concern <input type="text" id="memo-main-concern"></label>
+      <label class="field">🤒 Symptoms <textarea id="memo-symptoms" rows="2"></textarea></label>
+      <div class="grid2">
+        <label class="field">⏱️ Timing and duration <input type="text" id="memo-timing"></label>
+        <label class="field">💊 Medication <input type="text" id="memo-medication"></label>
+      </div>
+      <label class="field">⚠️ Suspected side effects <input type="text" id="memo-side-effects"></label>
+      <label class="field">🧘 What helped <input type="text" id="memo-what-helped"></label>
+      <label class="field">❓ Questions for the doctor <textarea id="memo-questions" rows="2"></textarea></label>
+      <p class="notice">This log only records what you told the assistant. It is not a medical diagnosis.</p>
+      <div class="grid2">
+        <button class="btn" data-action="memo-close">Close</button>
+        <button class="btn btn-green" data-action="memo-save">💾 Save as .txt</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
