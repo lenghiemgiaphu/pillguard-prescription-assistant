@@ -15,7 +15,7 @@ Team project, Aug–Sep 2026 | v2.0 refinement, Nov 2026
 [![Tests](https://img.shields.io/badge/Automated%20Tests-83%20passing-16A34A?style=flat-square)](#5-verification--test-results)
 [![Status](https://img.shields.io/badge/Status-Working%20Prototype-F59E0B?style=flat-square)](#8-scope-limitations--caveats)
 
-[🌐 Live Demo (Render)](https://YOUR-APP-NAME.onrender.com) • [📝 Changelog](./CHANGELOG.md)
+[🌐 Live Demo (Render)]([https://YOUR-APP-NAME.onrender.com](https://pillguard-ai.onrender.com/)) • [📝 Changelog](./CHANGELOG.md)
 
 </div>
 
